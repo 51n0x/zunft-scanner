@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zunft-Scanner</title>
+<meta name="theme-color" content="#8a1538">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root { --rot:#8a1538; --bg:#f5f3f1; --karte:#fff; --text:#231f20; --leise:#666; --rand:#d8d2cd; }
+  @media (prefers-color-scheme: dark) {
+    :root { --rot:#c43a62; --bg:#1b1819; --karte:#272324; --text:#f3eeee; --leise:#b0a8a8; --rand:#453e40; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.45 system-ui,sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:16px 16px 48px; }
+  h1 { font-size:1.4rem; margin:4px 0 16px; }
+  h2 { font-size:1.1rem; margin:0 0 8px; }
+  section { background:var(--karte); border:1px solid var(--rand); border-radius:12px; padding:16px; margin-bottom:16px; }
+  p { margin:0 0 12px; }
+  .leise { color:var(--leise); font-size:.92rem; }
+  button, select, input, textarea { font:inherit; color:inherit; }
+  button { min-height:48px; padding:8px 16px; border-radius:10px; border:1px solid var(--rand); background:transparent; cursor:pointer; }
+  button.haupt { background:var(--rot); border-color:var(--rot); color:#fff; font-weight:600; width:100%; }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:3px solid #4a90d9; outline-offset:2px; }
+  label { display:block; margin:0 0 4px; }
+  input[type=datetime-local], select, textarea { width:100%; min-height:46px; padding:8px; border:1px solid var(--rand); border-radius:8px; background:var(--bg); }
+  textarea { font-family:ui-monospace,Consolas,monospace; font-size:.95rem; }
+  .feld { margin-bottom:12px; }
+  .reihe { display:flex; gap:8px; flex-wrap:wrap; }
+  .reihe > button { flex:1 1 140px; }
+  #anzeige { border-radius:10px; padding:20px 12px; margin:0 0 12px; text-align:center; font-size:1.15rem; font-weight:600; background:var(--bg); min-height:92px; display:flex; flex-direction:column; justify-content:center; overflow-wrap:anywhere; }
+  #anzeige.ok { background:#1d7a3e; color:#fff; }
+  #anzeige.doppelt { background:#f2c230; color:#231f20; }
+  #anzeige.fehler { background:#b3261e; color:#fff; }
+  .meldung { border-left:4px solid var(--rot); padding:8px 12px; margin:12px 0 0; background:var(--bg); white-space:pre-line; }
+  .meldung:empty { display:none; }
+  #anzahl { font-size:2.2rem; font-weight:700; line-height:1.1; }
+  ul { list-style:none; margin:12px 0; padding:0; max-height:320px; overflow:auto; }
+  li { display:flex; align-items:center; gap:8px; border-top:1px solid var(--rand); padding:4px 0; }
+  li div { flex:1; min-width:0; }
+  li code { font-size:.98rem; }
+  li small { display:block; color:var(--leise); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Zunft-Scanner</h1>
+
+  <section id="altWarnung" hidden>
+    <h2>Alte Liste gefunden</h2>
+    <p id="altText"></p>
+    <div class="reihe">
+      <button id="altLeeren">Neue Liste beginnen</button>
+      <button id="altBehalten">Weiter mit dieser Liste</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>1. Tags scannen (Android)</h2>
+    <div id="scanBereich">
+      <div id="anzeige" role="status" aria-live="polite">Noch nicht gestartet</div>
+      <button id="scanKnopf" class="haupt">Scannen starten</button>
+    </div>
+    <p id="keinNfc" class="leise" hidden></p>
+  </section>
+
+  <section>
+    <h2>2. Dateien und Listen dazuholen</h2>
+    <p class="leise">iPhone: In NFC Tools den Verlauf exportieren und die Datei hier öffnen. Mehrere Dateien gehen auch.</p>
+    <div class="feld">
+      <label for="ab">Nur Scans ab</label>
+      <input type="datetime-local" id="ab">
+    </div>
+    <input type="file" id="datei" multiple hidden>
+    <button id="dateiKnopf" class="haupt">Dateien öffnen</button>
+    <div class="feld" style="margin-top:16px">
+      <label for="einfuegen">Oder Listen von anderen Helfern einfügen</label>
+      <textarea id="einfuegen" rows="4" autocomplete="off" spellcheck="false"></textarea>
+    </div>
+    <button id="einfuegenKnopf">Einfügen übernehmen</button>
+    <div id="importMeldung" class="meldung" role="status"></div>
+  </section>
+
+  <section>
+    <h2>3. Gemeinsame Liste</h2>
+    <div><span id="anzahl">0</span> verschiedene Tags</div>
+    <ul id="liste"></ul>
+    <button id="leeren">Liste leeren</button>
+  </section>
+
+  <section>
+    <h2>4. Für die Zunftapp kopieren</h2>
+    <div class="feld">
+      <label for="format">Format</label>
+      <select id="format">
+        <option value="zeile">Eine Nummer pro Zeile</option>
+        <option value="komma">Mit Komma getrennt</option>
+        <option value="semikolon">Mit Semikolon getrennt</option>
+        <option value="zeit">Nummer und Uhrzeit pro Zeile</option>
+      </select>
+    </div>
+    <div class="feld">
+      <label for="ausgabe">Text</label>
+      <textarea id="ausgabe" rows="6" readonly></textarea>
+    </div>
+    <div class="reihe">
+      <button id="kopieren" class="haupt">Kopieren</button>
+      <button id="teilen" hidden>An Sammler schicken</button>
+    </div>
+    <div id="kopierMeldung" class="meldung" role="status"></div>
+    <p class="leise" style="margin:12px 0 0">In der Zunftapp: Umzüge → Anmeldungen → Pfeil neben der Veranstaltung → „Scans synchronisieren“ → Text einfügen → „Hinzufügen“.</p>
+  </section>
+  <p class="leise">Alles bleibt auf diesem Gerät. Die Seite lädt nichts hoch.</p>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const SPEICHER = 'zunft-scanner-liste';
+const TAG_MS = 24 * 60 * 60 * 1000;
+
+/* ---------- Nummern und Zeiten ---------- */
+function normUid(roh) {
+  const hex = String(roh || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
+  // NFC-Seriennummern haben 4, 7 oder 10 Bytes
+  return [8, 14, 20].includes(hex.length) ? hex.match(/../g).join(':') : null;
+}
+const zwei = n => String(n).padStart(2, '0');
+function zeitText(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())} ${zwei(d.getHours())}:${zwei(d.getMinutes())}:${zwei(d.getSeconds())}`;
+}
+function parseZeit(t) {
+  const ms = Date.parse(t);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/* ---------- Dateien und Texte lesen ---------- */
+// NFC Tools (iPhone): Die Nummer steckt Base64-codiert im Feld "data" als "Identifier".
+function leseNfcTools(obj) {
+  const funde = [];
+  let unlesbar = 0;
+  for (const p of obj.profiles) {
+    let uid = null;
+    try {
+      const eintraege = JSON.parse(atob(p.data));
+      const treffer = eintraege.find(e => e && e.Identifier);
+      uid = treffer && normUid(treffer.Identifier);
+    } catch (e) { /* zählt unten als unlesbar */ }
+    if (uid) funde.push({ uid, zeit: parseZeit(p.scanDate) });
+    else unlesbar++;
+  }
+  return { funde, unlesbar };
+}
+// Beliebiger Text: Nummern mit gleichem Trennzeichen oder als 14 Zeichen am Stück.
+function leseText(text) {
+  const funde = [];
+  for (const zeile of text.split(/\r?\n/)) {
+    const z = zeile.match(/\b(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})\b/);
+    const zeit = z ? parseZeit(`${z[1]}T${z[2]}`) : null;
+    const muster = /(?<![0-9a-f:])(?:[0-9a-f]{2}([: -])[0-9a-f]{2}(?:\1[0-9a-f]{2}){5}|04[0-9a-f]{12})(?![0-9a-f])/gi;
+    for (const m of zeile.matchAll(muster)) funde.push({ uid: normUid(m[0]), zeit });
+  }
+  return { funde, unlesbar: 0 };
+}
+function leseInhalt(text) {
+  let obj = null;
+  try { obj = JSON.parse(text); } catch (e) { /* kein JSON */ }
+  if (obj && Array.isArray(obj.profiles)) return leseNfcTools(obj);
+  return leseText(text);
+}
+
+/* ---------- Liste ---------- */
+function laden() {
+  try {
+    const l = JSON.parse(localStorage.getItem(SPEICHER));
+    return Array.isArray(l) ? l : [];
+  } catch (e) { return []; }
+}
+function speichern(liste) {
+  localStorage.setItem(SPEICHER, JSON.stringify(liste));
+  zeigen(liste);
+}
+// Fügt Funde hinzu; bei doppelten Nummern bleibt die früheste Uhrzeit.
+function hinzufuegen(funde) {
+  const liste = laden();
+  const karte = new Map(liste.map(e => [e.uid, e]));
+  let neu = 0, doppelt = 0;
+  for (const f of funde) {
+    const alt = karte.get(f.uid);
+    if (alt) {
+      doppelt++;
+      if (f.zeit && (!alt.zeit || f.zeit < alt.zeit)) alt.zeit = f.zeit;
+    } else {
+      const e = { uid: f.uid, zeit: f.zeit || null };
+      karte.set(e.uid, e);
+      liste.push(e);
+      neu++;
+    }
+  }
+  speichern(liste);
+  return { neu, doppelt };
+}
+function ausgabeText(liste) {
+  const uids = liste.map(e => e.uid);
+  switch ($('format').value) {
+    case 'komma': return uids.join(',');
+    case 'semikolon': return uids.join(';');
+    case 'zeit': return liste.map(e => e.zeit ? `${e.uid};${zeitText(e.zeit)}` : e.uid).join('\n');
+    default: return uids.join('\n');
+  }
+}
+function zeigen(liste = laden()) {
+  $('anzahl').textContent = liste.length;
+  $('liste').replaceChildren(...liste.slice().reverse().map(e => {
+    const li = document.createElement('li');
+    const box = document.createElement('div');
+    const code = document.createElement('code');
+    code.textContent = e.uid;
+    const klein = document.createElement('small');
+    klein.textContent = e.zeit ? zeitText(e.zeit) : 'ohne Uhrzeit';
+    box.append(code, klein);
+    const weg = document.createElement('button');
+    weg.textContent = 'Entfernen';
+    weg.setAttribute('aria-label', `${e.uid} entfernen`);
+    weg.onclick = () => speichern(laden().filter(x => x.uid !== e.uid));
+    li.append(box, weg);
+    return li;
+  }));
+  $('ausgabe').value = ausgabeText(liste);
+  for (const id of ['kopieren', 'teilen', 'leeren']) $(id).disabled = !liste.length;
+  $('kopierMeldung').textContent = '';
+}
+
+/* ---------- Scannen ---------- */
+let ton = null, bildschirm = null, scannt = false;
+function piep(hz, dauer) {
+  if (!ton) return;
+  const o = ton.createOscillator(), g = ton.createGain();
+  o.frequency.value = hz; g.gain.value = .25;
+  o.connect(g).connect(ton.destination);
+  o.start(); o.stop(ton.currentTime + dauer);
+}
+function anzeige(art, text) {
+  $('anzeige').className = art;
+  $('anzeige').textContent = text;
+}
+function gescannt(nummer) {
+  const uid = normUid(nummer);
+  if (!uid) { lesefehler(); return; }
+  try {
+    const { neu } = hinzufuegen([{ uid, zeit: Date.now() }]);
+    if (neu) { anzeige('ok', `Erfasst: ${uid}`); piep(1200, .12); navigator.vibrate?.(80); }
+    else { anzeige('doppelt', `Schon erfasst: ${uid}`); piep(600, .12); navigator.vibrate?.([60, 60, 60]); }
+  } catch (e) {
+    anzeige('fehler', 'Konnte nicht speichern. Bitte die Liste kopieren und sichern.');
+    piep(250, .5);
+  }
+}
+function lesefehler() {
+  anzeige('fehler', 'Nicht gelesen, bitte noch einmal dranhalten');
+  piep(250, .35); navigator.vibrate?.(300);
+}
+async function bildschirmAnlassen() {
+  try { bildschirm = await navigator.wakeLock?.request('screen'); } catch (e) { /* nicht kritisch */ }
+}
+async function scanStarten() {
+  $('scanKnopf').disabled = true;
+  try {
+    ton = ton || new (window.AudioContext || window.webkitAudioContext)();
+    const leser = new NDEFReader();
+    leser.onreading = e => gescannt(e.serialNumber);
+    leser.onreadingerror = lesefehler;
+    await leser.scan();
+    scannt = true;
+    anzeige('', 'Bereit. Tag an die Rückseite halten.');
+    $('scanKnopf').textContent = 'Scannen läuft';
+    bildschirmAnlassen();
+  } catch (e) {
+    $('scanKnopf').disabled = false;
+    anzeige('fehler', e.name === 'NotAllowedError'
+      ? 'NFC wurde nicht erlaubt. In Chrome bei den Website-Einstellungen NFC zulassen.'
+      : e.name === 'NotReadableError'
+        ? 'NFC ist ausgeschaltet. Bitte in den Handy-Einstellungen einschalten.'
+        : `NFC geht auf diesem Gerät nicht (${e.name}).`);
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (scannt && document.visibilityState === 'visible') bildschirmAnlassen();
+});
+
+/* ---------- Import ---------- */
+function importieren(quellen) {
+  const ab = $('ab').value ? new Date($('ab').value).getTime() : null;
+  const meldungen = [];
+  let passend = [];
+  for (const { name, text } of quellen) {
+    const { funde, unlesbar } = leseInhalt(text);
+    const gut = funde.filter(f => !ab || !f.zeit || f.zeit >= ab);
+    passend = passend.concat(gut);
+    const zuAlt = funde.length - gut.length;
+    if (!funde.length) meldungen.push(`${name}: keine Nummern gefunden.`);
+    if (zuAlt) meldungen.push(`${name}: ${zuAlt} Scans übersprungen, weil sie älter sind als „Nur Scans ab“.`);
+    if (unlesbar) meldungen.push(`${name}: ${unlesbar} Einträge ohne lesbare Nummer.`);
+  }
+  const { neu, doppelt } = hinzufuegen(passend);
+  meldungen.unshift(`${neu} neue Tags übernommen, ${doppelt} doppelte Scans zusammengefasst.`);
+  $('importMeldung').textContent = meldungen.join('\n');
+}
+function importSicher(quellen) {
+  try { importieren(quellen); return true; }
+  catch (e) { $('importMeldung').textContent = `Fehler beim Übernehmen: ${e.message}`; return false; }
+}
+
+/* ---------- Bedienung ---------- */
+$('scanKnopf').onclick = scanStarten;
+$('dateiKnopf').onclick = () => $('datei').click();
+$('datei').onchange = async e => {
+  const dateien = [...e.target.files];
+  try {
+    importSicher(await Promise.all(dateien.map(async d => ({ name: d.name, text: await d.text() }))));
+  } catch (err) {
+    $('importMeldung').textContent = 'Eine Datei konnte nicht gelesen werden.';
+  }
+  e.target.value = '';
+};
+$('einfuegenKnopf').onclick = () => {
+  const text = $('einfuegen').value.trim();
+  if (text && importSicher([{ name: 'Eingefügter Text', text }])) $('einfuegen').value = '';
+};
+$('format').onchange = () => zeigen();
+$('leeren').onclick = () => {
+  if (confirm(`Wirklich alle ${laden().length} Tags aus der Liste löschen?`)) speichern([]);
+};
+$('kopieren').onclick = async () => {
+  const feld = $('ausgabe');
+  let ok = false;
+  try { await navigator.clipboard.writeText(feld.value); ok = true; }
+  catch (e) { feld.select(); ok = document.execCommand('copy'); }
+  $('kopierMeldung').textContent = ok
+    ? `${laden().length} Nummern kopiert.`
+    : 'Kopieren ging nicht. Bitte den Text im Feld selbst markieren und kopieren.';
+};
+$('teilen').hidden = !navigator.share;
+$('teilen').onclick = () => navigator.share({ text: $('ausgabe').value }).catch(() => {});
+
+/* ---------- Start ---------- */
+{
+  const gestern = zeitText(Date.now() - TAG_MS);
+  $('ab').value = gestern.slice(0, 16).replace(' ', 'T');
+
+  if (!('NDEFReader' in window)) {
+    $('scanBereich').hidden = true;
+    $('keinNfc').hidden = false;
+    $('keinNfc').textContent = /Android/.test(navigator.userAgent)
+      ? 'Scannen geht hier nicht. Bitte die Seite in Chrome und über eine https-Adresse öffnen.'
+      : 'Dieses Gerät kann nicht direkt scannen. iPhone: mit NFC Tools scannen und die Datei unten öffnen.';
+  }
+
+  const liste = laden();
+  const alt = liste.filter(e => e.zeit && e.zeit < Date.now() - TAG_MS);
+  if (alt.length) {
+    $('altText').textContent = `In der Liste sind ${alt.length} Tags, die älter als 24 Stunden sind. Gehören sie noch zu dieser Veranstaltung?`;
+    $('altWarnung').hidden = false;
+  }
+  $('altLeeren').onclick = () => { speichern([]); $('altWarnung').hidden = true; };
+  $('altBehalten').onclick = () => { $('altWarnung').hidden = true; };
+
+  zeigen(liste);
+  navigator.storage?.persist?.();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
