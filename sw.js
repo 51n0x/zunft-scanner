@@ -1,5 +1,5 @@
 // Macht die Seite offline nutzbar: erst Netz, ohne Netz aus dem Speicher.
-const CACHE = 'zunft-scanner-v1';
+const CACHE = 'zunft-scanner-v2';
 const DATEIEN = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
